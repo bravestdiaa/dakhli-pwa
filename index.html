@@ -20,14 +20,17 @@
     <div class="logo">💰</div>
     <h1>دخلي</h1>
     <p class="muted" id="lockSub">اكتب كلمة السر للدخول</p>
-    <div id="setupForm" class="hidden warnbox" style="text-align:right">
-      <p>أول مرة؟ اختار كلمة السر من الشيت:</p>
-      <ol style="margin:6px 18px 6px 0;padding:0">
-        <li>افتح شيت «دخلي» على الكمبيوتر</li>
-        <li>من قايمة «دخلي» فوق اختار «اختار / غيّر كلمة السر»</li>
-        <li>ارجع هنا ودوس «جرّب تاني»</li>
-      </ol>
-      <button class="btn primary block" type="button" id="setupRetry">جرّب تاني</button>
+    <div id="setupForm" class="hidden" style="text-align:right">
+      <form id="activateForm" class="hidden" autocomplete="off">
+        <label>كود التفعيل<input id="setupCode" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" required></label>
+        <label>اختار كلمة سر (8 حروف أو أرقام على الأقل)<input id="setupPw" type="password" minlength="8" required autocomplete="new-password"></label>
+        <label>اكتبها تاني<input id="setupPw2" type="password" minlength="8" required autocomplete="new-password"></label>
+        <button class="btn primary block" type="submit">فعّل التطبيق</button>
+      </form>
+      <div id="setupWait" class="hidden warnbox">
+        <p>التطبيق لسه ما اتفعّلش.</p>
+        <button class="btn primary block" type="button" id="setupRetry">جرّب تاني</button>
+      </div>
     </div>
     <form id="loginForm" class="hidden">
       <label>كلمة السر<input id="loginPw" type="password" required autocomplete="current-password"></label>

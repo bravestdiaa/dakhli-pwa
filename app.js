@@ -1,7 +1,7 @@
 import { makeForecast, MONTHS } from "./forecast.js";
 
 // Backend: Google Apps Script Web App bound to the private sheet «دخلي» (URL injected by build_site.py).
-const SCRIPT_URL = "";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw9hkoK4YT-wTuCKwQqaUVDuXYvUGWPGejwbNRw4Eksewkjv7CGHkr7LzBCEe1eptPu/exec";
 const LINKED = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(SCRIPT_URL) || /^http:\/\/localhost:\d+\/macros\/s\/AKtest\/exec$/.test(SCRIPT_URL);
 
 const TOKEN_LS = "dakhli_token", CACHE_LS = "dakhli_cache", PRIV_LS = "dakhli_priv";
@@ -14,7 +14,7 @@ const DOW = ["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "
 const DAY_TYPES = ["حضور", "عارضة", "اعتيادي", "جنازة", "تصريح", "مرضي", "مأمورية", "عطلة رسمية", "تدريب"];
 const KIND_CHIP = { "مرتب": "مرتب", "منحة الوزير": "منحة", "الربع سنوي": "ربع", "الذروة": "ذروة", "الأرباح": "أرباح", "بدل نقدي": "نقدي", "سلفة": "أخرى", "أخرى": "أخرى" };
 const KIND_COLOR = { "مرتب": "#0f766e", "منحة": "#2563eb", "ربع": "#9333ea", "ذروة": "#ea580c", "أرباح": "#ca8a04", "نقدي": "#0891b2", "أخرى": "#64748b" };
-const ERRS = { bad: "كلمة السر غلط", locked: "محاولات كتير غلط — استنى شوية وجرب تاني", badcode: "كود التفعيل غلط", short: "كلمة السر لازم 8 حروف على الأقل", nokey: "مفتاح جيميناي لسه مش متحط — حطه من الشيت: قايمة «دخلي» ← «حط مفتاح جيميناي»", nolink: "الربط بالشيت لسه مش جاهز", busy: "الشيت مشغول ثانية، جرب تاني", auth: "انتهت الجلسة، ادخل تاني", ai: "جيميناي مردش دلوقتي، جرب كمان شوية", quota: "وصلت للحد اليومي لطلبات الذكاء الاصطناعي", unparsed: "مقدرتش أقرا القسيمة دي", nopass: "التطبيق لسه ما اتفعّلش — اختار كلمة السر من الشيت الأول" };
+const ERRS = { bad: "كلمة السر غلط", locked: "محاولات كتير غلط — استنى شوية وجرب تاني", badcode: "كود التفعيل غلط", haspass: "التطبيق اتفعّل قبل كده — ادخل بكلمة السر", noactivate: "كود التفعيل مش متاح أو انتهت مدته", short: "كلمة السر لازم 8 حروف على الأقل", nokey: "مفتاح جيميناي لسه مش متحط — حطه من الشيت: قايمة «دخلي» ← «حط مفتاح جيميناي»", nolink: "الربط بالشيت لسه مش جاهز", busy: "الشيت مشغول ثانية، جرب تاني", auth: "انتهت الجلسة، ادخل تاني", ai: "جيميناي مردش دلوقتي، جرب كمان شوية", quota: "وصلت للحد اليومي لطلبات الذكاء الاصطناعي", unparsed: "مقدرتش أقرا القسيمة دي", nopass: "التطبيق لسه ما اتفعّلش — اختار كلمة السر من الشيت الأول" };
 
 let S = { data: null, F: null, tab: "home", histKind: "الكل", calY: 0, calM: 0, chat: [] };
 const today = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
@@ -25,6 +25,7 @@ function route(path, method, body) {
   body = body || {}; let m;
   if (path === "/api/status") return ["ping", {}];
   if (path === "/api/login") return ["login", body];
+  if (path === "/api/setup") return ["activate", body];
   if (path === "/api/logout") return ["logout", {}];
   if (path === "/api/data") return ["data", {}];
   if (path === "/api/password") return ["password", body];
@@ -62,7 +63,7 @@ async function boot() {
   $("#lock").classList.remove("hidden");
   if (!LINKED) { $("#lockSub").textContent = "الربط بالشيت لسه مش جاهز"; return; }
   let st; try { st = await api("/api/status", { noLogout: true }); } catch { st = { ok: false }; }
-  if (st.ok && st.hasPassword === false) { $("#setupForm").classList.remove("hidden"); $("#lockSub").textContent = "التطبيق لسه ما اتفعّلش"; }
+  if (st.ok && st.hasPassword === false) { $("#setupForm").classList.remove("hidden"); $("#lockSub").textContent = "أول مرة: اكتب كود التفعيل واختار كلمة السر"; $("#activateForm").classList.toggle("hidden", !st.canActivate); $("#setupWait").classList.toggle("hidden", !!st.canActivate); if (!st.canActivate) $("#lockSub").textContent = "التطبيق لسه ما اتفعّلش"; }
   else $("#loginForm").classList.remove("hidden");
   if (!st.ok) $("#lockErr").textContent = "مش قادر أوصل للشيت دلوقتي — اتأكد من النت";
 }
@@ -73,6 +74,13 @@ $("#loginForm").addEventListener("submit", async (e) => {
   localStorage.setItem(TOKEN_LS, j.token); $("#loginPw").value = ""; showApp(); load();
 });
 $("#setupRetry").addEventListener("click", () => location.reload());
+$("#activateForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("#lockErr").textContent = "";
+  if ($("#setupPw").value !== $("#setupPw2").value) { $("#lockErr").textContent = "كلمتين السر مش زي بعض"; return; }
+  let j; try { j = await api("/api/setup", { method: "POST", body: { code: $("#setupCode").value, password: $("#setupPw").value }, noLogout: true }); } catch { $("#lockErr").textContent = "مش قادر أوصل للشيت دلوقتي"; return; }
+  if (!j.ok) { $("#lockErr").textContent = ERRS[j.error] || "حصلت مشكلة"; return; }
+  localStorage.setItem(TOKEN_LS, j.token); showApp(); load(); toast("تمام! التطبيق اتفعّل");
+});
 function showApp() { $("#lock").classList.add("hidden"); $("#app").classList.remove("hidden"); }
 async function logout(msg) {
   const tok = localStorage.getItem(TOKEN_LS);
