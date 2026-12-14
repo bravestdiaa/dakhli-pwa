@@ -125,7 +125,7 @@ function renderHome() {
   const d = S.data, el = $("#tab-home"); let h = "";
   if (d.pending && d.pending.length) {
     h += '<div class="card pending"><h2>قسايم مستنية مراجعتك <span class="chip">' + d.pending.length + "</span></h2><div class='list'>" +
-      d.pending.map((p) => '<div class="li click" data-pending="' + p.id + '"><div class="l"><span class="t">' + esc(p.parsed ? p.type : "إيميل محتاج تحليل") + '</span><span class="s">' + esc(p.parsed ? arDate(p.date) : "اتبعت " + arDate(p.date)) + " · راجع وأكّد</span></div><span class='v'>" + (p.parsed ? money(p.N) : "🔍") + "</span></div>").join("") + "</div></div>";
+      d.pending.map((p) => '<div class="li click" data-pending="' + p.id + '"><div class="l"><span class="t">' + esc(p.parsed ? p.type : "إيميل محتاج تحليل") + '</span><span class="s">' + esc(p.parsed ? arDate(p.date) : "اتبعت " + arDate(p.date)) + " · راجع وأكّد</span>" + reportBadge(p.id) + "</div><span class='v'>" + (p.parsed ? money(p.N) : "🔍") + "</span></div>").join("") + "</div></div>";
   }
   if (!S.F) { el.innerHTML = h + '<div class="card">مفيش إعدادات توقع لسه. استرجع نسخة احتياطية من القائمة.</div>'; bindPending(el); return; }
   const pays = forecastPays(12), t = today();
@@ -133,10 +133,6 @@ function renderHome() {
   const n0 = next[0];
   if (n0) h += '<div class="card hero"><div class="muted">الصرفية الجاية · ' + esc(n0.name) + "</div><div class='big'>" + money(n0.net) + ' <small style="font-size:16px">ج</small></div><div class="row"><span>حوالي ' + esc(arDate(n0.date)) + "</span><span>إجمالي " + money(n0.gross) + " · استقطاعات " + money(n0.dedTotal) + "</span></div></div>";
   h += '<div class="card"><h2>الصرفيات الجاية <span class="muted">توقع</span></h2><div class="list">' + next.slice(1, 6).map((p) => '<div class="li"><div class="l"><span class="t">' + esc(p.name) + " " + kindChip(p.kind) + '</span><span class="s">حوالي ' + esc(arDate(p.date)) + '</span></div><span class="v">' + money(p.net) + "</span></div>").join("") + "</div></div>";
-  const year = S.F.groupYear(pays, +t.slice(0, 4), +t.slice(5, 7), 12);
-  const total = year.reduce((s, r) => s + r.total, 0);
-  h += '<div class="card"><h2>دخلك المتوقع في 12 شهر <span class="muted">' + money(total) + " ج</span></h2>" + barChart(year.map((r) => ({ label: MONTHS[r.m - 1].slice(0, 3), parts: r.pays.map((p) => ({ v: p.net, c: KIND_COLOR[p.kind] || "#64748b" })) }))) + legend(["مرتب", "منحة", "ربع", "ذروة", "أرباح", "نقدي"]) +
-    '<table class="t" style="margin-top:8px"><tbody>' + year.map((r) => "<tr><td>" + esc(r.label) + '</td><td class="small muted">' + r.pays.map((p) => esc(p.kind)).join(" + ") + '</td><td class="n">' + money(r.total) + "</td></tr>").join("") + '<tr class="tot"><td>الإجمالي</td><td></td><td class="n">' + money(total) + "</td></tr></tbody></table></div>";
   const loans = (d.settings.loans || []).filter((l) => l.balance > 0);
   h += '<div class="card"><h2>السلف والأقساط <span class="muted">بعد قسيمة ' + esc(arDate(d.settings.snapshotDate)) + "</span></h2><div class='list'>" + loans.map((l) => { const months = l.amount ? Math.ceil(l.balance / l.amount) : 0; return '<div class="li"><div class="l" style="flex:1"><span class="t">' + esc(l.name) + '</span><span class="s">القسط ' + money(l.amount, 2) + " · حوالي " + months + ' قسط باقيين</span></div><span class="v">' + money(l.balance, 2) + "</span></div>"; }).join("") + "</div></div>";
   const y = +t.slice(0, 4); const au = S.F.countAnnualInYear(y), cu = S.F.countCasualYear(y);
@@ -168,11 +164,19 @@ function renderHistory() {
   el.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => { S.histKind = b.dataset.k; renderHistory(); }));
   el.querySelectorAll("[data-id]").forEach((x) => x.addEventListener("click", () => openSlip(+x.dataset.id)));
 }
+function reportOf(id) { return (S.data && S.data.reports && S.data.reports[id]) || null; }
+function reportBadge(id) { const r = reportOf(id); return r ? '<span class="chip" style="margin-top:3px;align-self:flex-start;' + (r.verdict === "منطقي" ? "background:#dcfce7;color:#166534" : "background:#fef3c7;color:#92400e") + '">' + esc(r.verdict) + (r.verdict === "منطقي" ? " ✅" : " ⚠️") + "</span>" : ""; }
+function reportCard(id) {
+  const r = reportOf(id); if (!r) return "";
+  const ok = r.verdict === "منطقي";
+  return '<div class="report" style="border:1px solid ' + (ok ? "#86efac" : "#fcd34d") + ";background:" + (ok ? "#f0fdf4" : "#fffbeb") + ';border-radius:12px;padding:10px 12px;margin:8px 0 12px"><div class="small muted" style="margin-bottom:4px">📋 تقرير التحليل' + (r.by === "gemini" ? " · الصياغة بجيميناي" : "") + "</div>" + mdSafe(r.text) + "</div>";
+}
 function itemsTable(rows, withBal) { return '<table class="t"><tbody>' + rows.map((r) => "<tr><td>" + esc(r.name) + (withBal && r.bal != null && r.bal !== "None" ? '<div class="small muted">الرصيد ' + money(+r.bal, 2) + "</div>" : "") + '</td><td class="n">' + money(r.amt, 2) + "</td></tr>").join("") + "</tbody></table>"; }
 function openSlip(id) {
   const p = S.data.payments.find((x) => x.id === id); if (!p) return;
   let h = "<h3>" + esc(p.type) + "</h3><p class='muted small' style='margin-top:-6px'>" + esc(arDate(p.date)) + " · " + esc(p.label) + "</p>";
   h += '<div class="grid2" style="margin-bottom:10px"><div class="stat"><div class="k">الصافي</div><div class="v">' + money(p.N, 2) + '</div></div><div class="stat"><div class="k">إجمالي / استقطاعات</div><div class="v" style="font-size:14px">' + money(p.G, 2) + "<br>" + money(p.D, 2) + "</div></div></div>";
+  h += reportCard(p.id);
   if (p.E.length) h += "<b>المستحقات</b>" + itemsTable(p.E) + "<br><b>الاستقطاعات</b>" + itemsTable(p.Ded, true);
   else h += '<p class="small muted">القسيمة دي متسجلة بالإجماليات بس.</p>';
   h += '<div class="btn-row" style="margin-top:12px"><button class="btn primary" id="whyBtn">ليه اتغير؟</button><button class="btn danger" id="delSlip">امسح</button></div><div id="whyOut" style="margin-top:12px"></div>';
@@ -277,13 +281,13 @@ function reviewForm(slip, pendingId, note) {
     const c = collect(); if (!c.date || !c.type) { toast("التاريخ والنوع مطلوبين"); return; }
     const j = await api(pendingId ? "/api/payments/" + pendingId + "/confirm" : "/api/payments", { method: "POST", body: c });
     if (!j.ok) { toast("ما اتحفظش"); return; }
-    closeSheet(); toast(j.loansUpdated ? "اتحفظت — وأرصدة السلف اتحدثت" : "اتحفظت"); await load();
+    closeSheet(); toast(j.loansUpdated ? "اتحفظت — وأرصدة السلف اتحدثت" : "اتحفظت"); await load(); const sid = j.id || pendingId; if (sid && S.data && S.data.payments.some((p) => p.id === sid)) openSlip(sid);
   };
   if ($("#fReject")) $("#fReject").onclick = async () => { if (!confirm("ترفض القسيمة دي وتمسحها؟")) return; await api("/api/payments/" + pendingId, { method: "DELETE" }); closeSheet(); toast("اترفضت"); load(); };
 }
 async function openPending(id) {
   const p = S.data.pending.find((x) => x.id === id); if (!p) return;
-  if (p.parsed) { reviewForm(p, id, "وصلت من الإيميل (" + (p.source || "") + ")"); return; }
+  if (p.parsed) { reviewForm(p, id, "وصلت من الإيميل (" + (p.source || "") + ")"); const sb = $("#sheetBody"); if (sb && reportCard(id)) sb.insertAdjacentHTML("afterbegin", reportCard(id)); return; }
   openSheet('<h3>إيميل محتاج تحليل</h3><p class="small muted">ما قدرتش أقراه أوتوماتيك. ممكن جيميناي يحاول، أو تدخله يدوي.</p><textarea id="rawText" readonly>' + esc(p.raw || "") + '</textarea><div class="btn-row"><button class="btn primary" id="tryAI">حلّل بجيميناي</button><button class="btn" id="manualP">يدوي</button><button class="btn danger" id="rejP">امسح</button></div><div id="pOut"></div>');
   $("#tryAI").onclick = async () => { $("#pOut").innerHTML = '<p class="muted">بقرا...</p>'; const j = await api("/api/parse", { method: "POST", body: { text: p.raw } }); if (!j.ok) { $("#pOut").innerHTML = '<div class="warnbox">' + esc(ERRS[j.error] || j.message || "مقدرتش") + "</div>"; return; } reviewForm(j.slip, id, j.method === "deterministic" ? "اتقرت مباشرة" : "قراها جيميناي — راجع الأرقام"); };
   $("#manualP").onclick = () => reviewForm({ date: p.date, type: "", label: "", G: 0, D: 0, N: 0, E: [], Ded: [] }, id, "يدوي");
@@ -291,17 +295,36 @@ async function openPending(id) {
 }
 
 // ---------- ask ----------
-const SUGGEST = ["فاضل كام على سلفة المدارس؟", "لو أخدت عارضتين هخسر كام؟", "المنحة الجاية امتى وصافيها كام؟", "دخلي في 12 شهر الجايين كام؟"];
+// Safe mini-markdown for AI answers: everything is HTML-escaped first, then only bold, bullet/numbered lists and line breaks are added.
+function mdInline(s) {
+  return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\w)/g, "$1<b>$2</b>").replace(/`([^`\n]+)`/g, "$1");
+}
+function mdSafe(text) {
+  const lines = esc(String(text || "").replace(/\r/g, "")).split("\n");
+  let out = "", list = null;
+  const close = () => { if (list) { out += "</" + list + ">"; list = null; } };
+  for (let raw of lines) {
+    const line = raw.replace(/^\s+|\s+$/g, "");
+    let m;
+    if ((m = line.match(/^[-*•]\s+(.*)$/))) { if (list !== "ul") { close(); out += '<ul class="md-list">'; list = "ul"; } out += "<li>" + mdInline(m[1]) + "</li>"; continue; }
+    if ((m = line.match(/^(\d+|[٠-٩]+)[.)]\s+(.*)$/))) { if (list !== "ol") { close(); out += '<ol class="md-list">'; list = "ol"; } out += "<li>" + mdInline(m[2]) + "</li>"; continue; }
+    close();
+    if (!line) { out += '<div class="md-gap"></div>'; continue; }
+    if ((m = line.match(/^#{1,6}\s+(.*)$/))) { out += "<div><b>" + mdInline(m[1]) + "</b></div>"; continue; }
+    out += "<div>" + mdInline(line) + "</div>";
+  }
+  close();
+  return '<div class="md">' + out + "</div>";
+}
 function renderAsk() {
   const el = $("#tab-ask");
-  el.innerHTML = '<div class="card"><h2>اسأل عن دخلك</h2>' + (S.data.ai ? "" : '<div class="warnbox">' + ERRS.nokey + "</div>") + '<div class="chat" id="chat">' + (S.chat.length ? S.chat.map((m) => '<div class="msg ' + (m.role === "user" ? "u" : "b") + '">' + esc(m.text) + "</div>").join("") : '<p class="small muted">الإجابات من أرقامك وحاسبات التطبيق — جيميناي بيصيغها بس.</p>') + '</div><div class="chips">' + SUGGEST.map((s) => "<button>" + esc(s) + "</button>").join("") + '</div><form class="ask-bar" id="askForm"><input id="askIn" placeholder="اكتب سؤالك..." autocomplete="off"><button class="btn primary">اسأل</button></form></div>';
-  el.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+  el.innerHTML = '<div class="card"><h2>اسأل عن دخلك</h2>' + (S.data.ai ? "" : '<div class="warnbox">' + ERRS.nokey + "</div>") + '<div class="chat" id="chat">' + (S.chat.length ? S.chat.map((m) => '<div class="msg ' + (m.role === "user" ? "u" : "b") + '">' + (m.role === "user" || m.text === "..." ? esc(m.text) : mdSafe(m.text) + (m.warn ? '<div class="small muted" style="margin-top:6px">⚠️ فيه رقم في الرد مش موجود في بياناتك — راجعه من السجل أو «ليه اتغير؟».</div>' : "")) + "</div>").join("") : '<p class="small muted">الإجابات من أرقامك وحاسبات التطبيق — جيميناي بيصيغها بس.</p>') + '</div><form class="ask-bar" id="askForm"><input id="askIn" placeholder="اكتب سؤالك..." autocomplete="off"><button class="btn primary">اسأل</button></form></div>';
   $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#askIn").value.trim(); if (q) ask(q); });
 }
 async function ask(q) {
   S.chat.push({ role: "user", text: q }); S.chat.push({ role: "model", text: "..." }); renderAsk();
   const j = await api("/api/ai/ask", { method: "POST", body: { question: q, history: S.chat.slice(0, -2).slice(-6) } });
-  S.chat[S.chat.length - 1] = { role: "model", text: j.ok ? j.text : (ERRS[j.error] || j.message || "حصلت مشكلة") }; renderAsk();
+  S.chat[S.chat.length - 1] = { role: "model", text: j.ok ? j.text : (ERRS[j.error] || j.message || "حصلت مشكلة"), warn: !!(j.ok && j.unverifiedNumbers && j.unverifiedNumbers.length) }; renderAsk();
 }
 
 // ---------- sheet / menu ----------
