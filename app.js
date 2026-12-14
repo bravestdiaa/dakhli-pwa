@@ -14,13 +14,14 @@ const DOW = ["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "
 const DAY_TYPES = ["حضور", "عارضة", "اعتيادي", "جنازة", "تصريح", "مرضي", "مأمورية", "عطلة رسمية", "تدريب"];
 const KIND_CHIP = { "مرتب": "مرتب", "منحة الوزير": "منحة", "الربع سنوي": "ربع", "الذروة": "ذروة", "الأرباح": "أرباح", "بدل نقدي": "نقدي", "سلفة": "أخرى", "أخرى": "أخرى" };
 const KIND_COLOR = { "مرتب": "#0f766e", "منحة": "#2563eb", "ربع": "#9333ea", "ذروة": "#ea580c", "أرباح": "#ca8a04", "نقدي": "#0891b2", "أخرى": "#64748b" };
-const ERRS = { bad: "كلمة السر غلط", locked: "محاولات كتير غلط — استنى شوية وجرب تاني", badcode: "كود التفعيل غلط", haspass: "التطبيق اتفعّل قبل كده — ادخل بكلمة السر", noactivate: "كود التفعيل مش متاح أو انتهت مدته", short: "كلمة السر لازم 8 حروف على الأقل", nokey: "مفتاح جيميناي لسه مش متحط — حطه من الشيت: قايمة «دخلي» ← «حط مفتاح جيميناي»", nolink: "الربط بالشيت لسه مش جاهز", busy: "الشيت مشغول ثانية، جرب تاني", auth: "انتهت الجلسة، ادخل تاني", ai: "جيميناي مردش دلوقتي، جرب كمان شوية", quota: "وصلت للحد اليومي لطلبات الذكاء الاصطناعي", unparsed: "مقدرتش أقرا القسيمة دي", nopass: "التطبيق لسه ما اتفعّلش — اختار كلمة السر من الشيت الأول" };
+const ERRS = { bad: "كلمة السر غلط", locked: "محاولات كتير غلط — استنى شوية وجرب تاني", badcode: "كود التفعيل غلط", haspass: "التطبيق اتفعّل قبل كده — ادخل بكلمة السر", noactivate: "كود التفعيل مش متاح أو انتهت مدته", short: "كلمة السر لازم 8 حروف على الأقل", nokey: "مفتاح جيميناي لسه مش متحط — حطه من القائمة (⋯) ← «الإعدادات»", nolink: "الربط بالشيت لسه مش جاهز", busy: "الشيت مشغول ثانية، جرب تاني", auth: "انتهت الجلسة، ادخل تاني", ai: "جيميناي مردش دلوقتي، جرب كمان شوية", quota: "وصلت للحد اليومي لطلبات الذكاء الاصطناعي", unparsed: "مقدرتش أقرا القسيمة دي", nopass: "التطبيق لسه ما اتفعّلش — اختار كلمة السر من الشيت الأول" };
 
 let S = { data: null, F: null, tab: "home", histKind: "الكل", calY: 0, calM: 0, chat: [] };
 const today = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
 const arDate = (s) => { if (!s) return ""; const p = s.split("-"); return Number(p[2]) + " " + MONTHS[Number(p[1]) - 1] + " " + p[0]; };
 
 function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), ms); }
+function opts_delete(body) { return !!(body && body.clear); }
 function route(path, method, body) {
   body = body || {}; let m;
   if (path === "/api/status") return ["ping", {}];
@@ -35,6 +36,10 @@ function route(path, method, body) {
   if (path === "/api/ai/ask") return ["ask", body];
   if (path === "/api/whatif") return ["whatif", {}];
   if (path === "/api/settings") return ["settingsPut", body];
+  if (path === "/api/mail/status") return ["mailStatus", {}];
+  if (path === "/api/mail/check") return ["checkMail", {}];
+  if (path === "/api/mail/auto") return ["mailAuto", body];
+  if (path === "/api/gemini/key") return [opts_delete(body) ? "geminiKeyClear" : "geminiKeySet", body];
   if ((m = path.match(/^\/api\/events\/(\d{4}-\d{2}-\d{2})$/))) return ["eventPut", { ...body, d: m[1] }];
   if ((m = path.match(/^\/api\/diff\/(\d+)$/))) return ["diff", { id: Number(m[1]) }];
   if ((m = path.match(/^\/api\/payments\/(\d+)\/confirm$/))) return ["paymentConfirm", { id: Number(m[1]), slip: body }];
@@ -305,9 +310,57 @@ function closeSheet() { $("#sheet").classList.add("hidden"); $("#sheetBody").inn
 $("#sheet").addEventListener("click", (e) => { if (e.target.hasAttribute("data-close")) closeSheet(); });
 $("#privBtn").addEventListener("click", () => { const on = document.body.classList.toggle("priv"); localStorage.setItem(PRIV_LS, on ? "1" : "0"); toast(on ? "الأرقام مستخبية" : "الأرقام ظاهرة"); });
 $("#menuBtn").addEventListener("click", () => {
-  openSheet('<h3>القائمة</h3><div class="list menu"><div class="li" id="mXlsx">📊 تصدير Excel (السجل + التوقع)</div><div class="li" id="mBackup">💾 نسخة احتياطية JSON</div><div class="li" id="mRestore">♻️ استرجاع نسخة احتياطية</div><div class="li" id="mPw">🔑 تغيير كلمة السر</div><div class="li" id="mOut">🔒 خروج</div></div>');
-  $("#mXlsx").onclick = exportXlsx; $("#mBackup").onclick = backup; $("#mRestore").onclick = () => $("#restoreFile").click(); $("#mOut").onclick = () => { closeSheet(); logout(); }; $("#mPw").onclick = changePw;
+  openSheet('<h3>القائمة</h3><div class="list menu"><div class="li" id="mXlsx">📊 تصدير Excel (السجل + التوقع)</div><div class="li" id="mBackup">💾 نسخة احتياطية JSON</div><div class="li" id="mRestore">♻️ استرجاع نسخة احتياطية</div><div class="li" id="mSet">⚙️ الإعدادات (الإيميلات وجيميناي)</div><div class="li" id="mPw">🔑 تغيير كلمة السر</div><div class="li" id="mOut">🔒 خروج</div></div>');
+  $("#mXlsx").onclick = exportXlsx; $("#mBackup").onclick = backup; $("#mRestore").onclick = () => $("#restoreFile").click(); $("#mOut").onclick = () => { closeSheet(); logout(); }; $("#mPw").onclick = changePw; $("#mSet").onclick = settingsScreen;
 });
+const FREQS = [["daily", "مرة كل يوم (٩ الصبح)"], ["6h", "كل ٦ ساعات"], ["weekly", "مرة كل أسبوع (السبت ٩ الصبح)"]];
+const dtLocal = (iso) => { if (!iso) return ""; const d = new Date(new Date(iso).getTime() + 2 * 3600e3); const s = d.toISOString(); return arDate(s.slice(0, 10)) + " " + s.slice(11, 16); };
+async function settingsScreen() {
+  openSheet('<h3>الإعدادات</h3><p class="muted">ثانية...</p>');
+  let st; try { st = await api("/api/mail/status"); } catch { st = { ok: false }; }
+  if (!st.ok) { $("#sheetBody").innerHTML = '<h3>الإعدادات</h3><div class="warnbox">' + esc(st.error === "notfound" ? "الإعدادات دي محتاجة تحديث السكريبت الأول." : "مش قادر أوصل للشيت دلوقتي") + "</div>"; return; }
+  renderSettings(st);
+}
+function renderSettings(st, msg) {
+  const m = st.mail || {}; const last = m.last;
+  const lastTxt = last && last.at ? "آخر قراءة: " + esc(dtLocal(last.at)) + " — " + (last.messages ? last.added + " جديدة، " + last.duplicates + " مكررة، " + last.unparsed + " مش متقرين" : "مفيش إيميلات جديدة") : "لسه ما اتقرتش قبل كده";
+  openSheet('<h3>الإعدادات</h3>' +
+    '<div class="card"><h2>📧 إيميلات المرتب</h2>' +
+    '<button class="btn primary block" id="sMailNow">اقرا الإيميلات دلوقتي</button><div id="sMailOut" class="small" style="margin-top:8px">' + (msg ? esc(msg) : "") + '</div><p class="small muted">' + lastTxt + "</p>" +
+    '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px"><span>القراءة التلقائية</span><input type="checkbox" id="sAuto"' + (m.auto ? " checked" : "") + ' style="width:22px;height:22px"></label>' +
+    '<label>تتكرر كل قد إيه<select id="sFreq">' + FREQS.map(([v, l]) => '<option value="' + v + '"' + (v === (m.freq || "daily") ? " selected" : "") + ">" + l + "</option>").join("") + "</select></label>" +
+    '<p class="small muted" id="sAutoState">' + (m.auto ? "شغالة — " + esc((FREQS.find((f) => f[0] === m.freq) || FREQS[0])[1]) : "مقفولة — دوس «اقرا الإيميلات دلوقتي» وقت ما تحب") + "</p>" +
+    (m.triggerError ? '<div class="warnbox small">مش قادر أقرا حالة القراءة التلقائية (صلاحية المؤقتات).</div>' : "") + "</div>" +
+    '<div class="card"><h2>✨ مفتاح جيميناي</h2><p class="small">الحالة: <b id="sKeyState">' + (st.ai ? "متحط ✔" : "مش متحط") + "</b></p>" +
+    '<label>' + (st.ai ? "غيّر المفتاح" : "حط المفتاح") + '<input id="sKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الصق المفتاح هنا"></label>' +
+    '<div class="btn-row"><button class="btn primary" id="sKeySave">احفظ وجرّب</button>' + (st.ai ? '<button class="btn danger" id="sKeyDel">امسح المفتاح</button>' : "") + '</div><div id="sKeyOut" class="small" style="margin-top:8px"></div>' +
+    '<p class="small muted">المفتاح بيتحفظ في السكريبت بتاعك بس، ومش بيظهر لأي حد بعد الحفظ.</p></div>');
+  $("#sMailNow").onclick = async () => {
+    const b = $("#sMailNow"); b.disabled = true; $("#sMailOut").textContent = "بقرا الإيميلات...";
+    let j; try { j = await api("/api/mail/check", { method: "POST", body: {} }); } catch { j = { ok: false }; }
+    if (!j.ok) { b.disabled = false; $("#sMailOut").textContent = j.error === "busy" ? "الشيت مشغول ثانية، جرب تاني" : "ما قدرتش أقرا الإيميلات دلوقتي"; return; }
+    let s2; try { s2 = await api("/api/mail/status"); } catch { s2 = st; }
+    const txt = j.messages ? "اتقرا " + j.messages + " إيميل: " + j.added + " قسيمة جديدة مستنية مراجعتك، " + j.duplicates + " مكررة، " + j.unparsed + " مش متقرين (محتاجة مراجعة يدوي)." : "مفيش إيميلات مرتب جديدة.";
+    renderSettings(s2.ok ? s2 : st, txt); if (j.added || j.unparsed) load();
+  };
+  const saveAuto = async () => {
+    const enabled = $("#sAuto").checked, freq = $("#sFreq").value; $("#sAutoState").textContent = "بحفظ...";
+    let j; try { j = await api("/api/mail/auto", { method: "POST", body: { enabled, freq } }); } catch { j = { ok: false }; }
+    if (!j.ok) { $("#sAuto").checked = !!(j.mail && j.mail.auto); $("#sAutoState").textContent = j.error === "triggers" ? "ما اتحفظتش: السكريبت محتاج صلاحية المؤقتات — كلّم اللي بيظبط التطبيق." : "ما اتحفظتش، جرب تاني"; return; }
+    renderSettings({ ok: true, mail: j.mail, ai: st.ai }); toast(enabled ? "القراءة التلقائية اشتغلت" : "القراءة التلقائية اتقفلت");
+  };
+  $("#sAuto").onchange = saveAuto;
+  $("#sFreq").onchange = () => { if ($("#sAuto").checked) saveAuto(); else api("/api/mail/auto", { method: "POST", body: { enabled: false, freq: $("#sFreq").value } }).catch(() => {}); };
+  $("#sKeySave").onclick = async () => {
+    const key = $("#sKey").value.trim(); if (!key) { toast("الصق المفتاح الأول"); return; }
+    $("#sKeyOut").textContent = "بجرّب المفتاح...";
+    let j; try { j = await api("/api/gemini/key", { method: "POST", body: { key } }); } catch { j = { ok: false }; }
+    $("#sKey").value = "";
+    if (!j.ok) { $("#sKeyOut").textContent = j.error === "bad_key" ? "جوجل رفض المفتاح ده. اتأكد إنك نسخته كامل." : j.error === "badformat" ? "ده مش شكل مفتاح صحيح." : "ما اتحفظش، جرب تاني"; return; }
+    renderSettings({ ok: true, mail: m, ai: true }); $("#sKeyOut").textContent = j.check === "ok" ? "اتحفظ والمفتاح شغال ✔" : "اتحفظ. ما قدرناش نجربه دلوقتي."; load();
+  };
+  if ($("#sKeyDel")) $("#sKeyDel").onclick = async () => { if (!confirm("تمسح مفتاح جيميناي؟")) return; const j = await api("/api/gemini/key", { method: "POST", body: { clear: true } }); if (j.ok) { renderSettings({ ok: true, mail: m, ai: false }); load(); } };
+}
 function changePw() {
   openSheet('<h3>تغيير كلمة السر</h3><label>الحالية<input id="pOld" type="password"></label><label>الجديدة (8+)<input id="pNew" type="password" minlength="8"></label><button class="btn primary block" id="pSave">غيّر</button>');
   $("#pSave").onclick = async () => { const j = await api("/api/password", { method: "POST", body: { old: $("#pOld").value, password: $("#pNew").value }, noLogout: true }); if (!j.ok) { toast(ERRS[j.error] || "ما اتغيرتش"); return; } localStorage.setItem(TOKEN_LS, j.token); closeSheet(); toast("اتغيرت — الأجهزة التانية هتحتاج تدخل تاني"); };
