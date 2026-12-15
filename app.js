@@ -219,7 +219,9 @@ function renderCal() {
       '<div class="grid2"><div class="stat"><div class="k">المرتب المتوقع</div><div class="v">' + money(p.net) + '</div></div><div class="stat"><div class="k">من غير عوارض</div><div class="v">' + money(p.fullNet) + "</div></div></div></div>";
     const yy = y; h += '<div class="card"><h2>رصيد ' + yy + '</h2><div class="grid2"><div class="stat"><div class="k">اعتيادي مستخدم</div><div class="v">' + money(S.F.countAnnualInYear(yy)) + " / " + (d.settings.annualEntitlement || 0) + '</div></div><div class="stat"><div class="k">عارضة مستخدمة</div><div class="v">' + money(S.F.countCasualYear(yy)) + " / " + (d.settings.casualEntitlement || 0) + "</div></div></div></div>";
   }
+  h += '<button class="btn block" id="calExport">🗓️ صدّر موقف ' + MONTHS[m - 1] + "</button>";
   el.innerHTML = h;
+  $("#calExport").addEventListener("click", () => monthExportSheet(y, m));
   $("#calPrev").addEventListener("click", () => { S.calM--; if (S.calM < 1) { S.calM = 12; S.calY--; } renderCal(); });
   $("#calNext").addEventListener("click", () => { S.calM++; if (S.calM > 12) { S.calM = 1; S.calY++; } renderCal(); });
   el.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => openDay(b.dataset.d)));
@@ -333,8 +335,8 @@ function closeSheet() { $("#sheet").classList.add("hidden"); $("#sheetBody").inn
 $("#sheet").addEventListener("click", (e) => { if (e.target.hasAttribute("data-close")) closeSheet(); });
 $("#privBtn").addEventListener("click", () => { const on = document.body.classList.toggle("priv"); localStorage.setItem(PRIV_LS, on ? "1" : "0"); toast(on ? "الأرقام مستخبية" : "الأرقام ظاهرة"); });
 $("#menuBtn").addEventListener("click", () => {
-  openSheet('<h3>القائمة</h3><div class="list menu"><div class="li" id="mXlsx">📊 تصدير Excel (السجل + التوقع)</div><div class="li" id="mBackup">💾 نسخة احتياطية JSON</div><div class="li" id="mRestore">♻️ استرجاع نسخة احتياطية</div><div class="li" id="mSet">⚙️ الإعدادات (الإيميلات وجيميناي)</div><div class="li" id="mPw">🔑 تغيير كلمة السر</div><div class="li" id="mOut">🔒 خروج</div></div>');
-  $("#mXlsx").onclick = exportXlsx; $("#mBackup").onclick = backup; $("#mRestore").onclick = () => $("#restoreFile").click(); $("#mOut").onclick = () => { closeSheet(); logout(); }; $("#mPw").onclick = changePw; $("#mSet").onclick = settingsScreen;
+  openSheet('<h3>القائمة</h3><div class="list menu"><div class="li" id="mXlsx">📊 تصدير Excel (السجل + التوقع)</div><div class="li" id="mMonth">🗓️ صدّر موقف الشهر</div><div class="li" id="mBackup">💾 نسخة احتياطية JSON</div><div class="li" id="mRestore">♻️ استرجاع نسخة احتياطية</div><div class="li" id="mSet">⚙️ الإعدادات (الإيميلات وجيميناي)</div><div class="li" id="mPw">🔑 تغيير كلمة السر</div><div class="li" id="mOut">🔒 خروج</div></div>');
+  $("#mXlsx").onclick = exportXlsx; $("#mMonth").onclick = () => monthExportSheet(); $("#mBackup").onclick = backup; $("#mRestore").onclick = () => $("#restoreFile").click(); $("#mOut").onclick = () => { closeSheet(); logout(); }; $("#mPw").onclick = changePw; $("#mSet").onclick = settingsScreen;
 });
 const FREQS = [["daily", "مرة كل يوم (٩ الصبح)"], ["6h", "كل ٦ ساعات"], ["weekly", "مرة كل أسبوع (السبت ٩ الصبح)"]];
 const dtLocal = (iso) => { if (!iso) return ""; const d = new Date(new Date(iso).getTime() + 2 * 3600e3); const s = d.toISOString(); return arDate(s.slice(0, 10)) + " " + s.slice(11, 16); };
@@ -425,6 +427,41 @@ async function exportXlsx() {
   X.utils.book_append_sheet(wb, ws1, "القسايم"); X.utils.book_append_sheet(wb, ws2, "البنود"); X.utils.book_append_sheet(wb, ws3, "التوقع 12 شهر"); X.utils.book_append_sheet(wb, ws4, "السلف");
   wb.Workbook = { Views: [{ RTL: true }] };
   X.writeFile(wb, "dakhli-" + today() + ".xlsx"); closeSheet();
+}
+
+// ---------- monthly attendance export ----------
+const DOW_FULL = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+function permitLabel(h) { if (h === null || h === undefined || h === "") return "تصريح"; const x = String(h).trim(); return /[^\d.\s]/.test(x) ? "خاص/" + x : "خاص/" + x + "س"; }
+function monthExportSheet(y, m) {
+  const t = today(); if (!y) { y = +t.slice(0, 4); m = +t.slice(5, 7); }
+  openSheet('<h3>صدّر موقف الشهر</h3><div class="cal-head"><button class="btn" id="mxPrev" aria-label="الشهر اللي فات">›</button><b>' + MONTHS[m - 1] + " " + y + '</b><button class="btn" id="mxNext" aria-label="الشهر الجاي">‹</button></div><p class="small muted">هينزل ملف Excel فيه كل أيام الشهر وحالة كل يوم، وصفحة ملخص.</p><button class="btn primary block" id="mxGo">نزّل ملف الشهر ده</button>');
+  $("#mxPrev").onclick = () => monthExportSheet(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1);
+  $("#mxNext").onclick = () => monthExportSheet(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1);
+  $("#mxGo").onclick = () => exportMonth(y, m);
+}
+async function exportMonth(y, m) {
+  toast("بجهز الملف...");
+  try { await loadScript("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"); } catch { toast("مقدرتش أحمل مكتبة Excel — اتأكد من النت"); return; }
+  const X = window.XLSX, d = S.data, t = today(), ev = {}; d.events.forEach((e) => (ev[e.d] = e));
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate(), rows = [], counts = {}; let permitH = 0, permitDays = 0;
+  const bump = (k) => { counts[k] = (counts[k] || 0) + 1; };
+  for (let day = 1; day <= dim; day++) {
+    const ds = y + "-" + String(m).padStart(2, "0") + "-" + String(day).padStart(2, "0"); const wd = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+    const e = ev[ds]; const ty = e && e.t && e.t[0] ? e.t[0] : ""; let st, key;
+    if (ty) { key = ty; st = ty === "تصريح" ? permitLabel(e.h) : ty; if (ty === "تصريح") { permitDays++; const hv = parseFloat(String(e.h).replace(/[^\d.]/g, "")); if (!isNaN(hv)) permitH += hv; } }
+    else if (wd === 5 || wd === 6) { key = st = "إجازة أسبوعية"; }
+    else if (ds > t) { key = st = "لسه"; }
+    else { key = st = "حضور"; }
+    bump(key); rows.push({ "التاريخ": ds, "اليوم": DOW_FULL[wd], "الحالة": st, "ملاحظات": (e && e.n) || "" });
+  }
+  const ws1 = X.utils.json_to_sheet(rows); ws1["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 40 }];
+  const sum = Object.keys(counts).map((k) => ({ "الحالة": k, "عدد الأيام": counts[k] }));
+  if (permitDays) sum.push({ "الحالة": "إجمالي ساعات التصاريح", "عدد الأيام": permitH });
+  const ws2 = X.utils.json_to_sheet(sum); ws2["!cols"] = [{ wch: 24 }, { wch: 12 }];
+  [ws1, ws2].forEach((w) => (w["!views"] = [{ RTL: true }]));
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws1, "موقف " + MONTHS[m - 1]); X.utils.book_append_sheet(wb, ws2, "ملخص");
+  wb.Workbook = { Views: [{ RTL: true }] };
+  X.writeFile(wb, "dakhli-mawqef-" + y + "-" + String(m).padStart(2, "0") + ".xlsx"); closeSheet(); toast("الملف اتنزل");
 }
 
 // ---------- PWA ----------
