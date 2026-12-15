@@ -346,7 +346,7 @@ async function settingsScreen() {
 }
 function renderSettings(st, msg) {
   const m = st.mail || {}; const last = m.last;
-  const lastTxt = last && last.at ? "آخر قراءة: " + esc(dtLocal(last.at)) + " — " + (last.messages ? last.added + " جديدة، " + last.duplicates + " مكررة، " + last.unparsed + " مش متقرين" : "مفيش إيميلات جديدة") : "لسه ما اتقرتش قبل كده";
+  const lastTxt = last && last.at ? "آخر قراءة: " + esc(dtLocal(last.at)) + " — " + (last.messages ? last.added + " جديدة، " + last.duplicates + " مكررة، " + last.unparsed + " مش متقرين" + (last.partial ? " (لسه فيه كمان)" : "") : "مفيش إيميلات جديدة") : "لسه ما اتقرتش قبل كده";
   openSheet('<h3>الإعدادات</h3>' +
     '<div class="card"><h2>📧 إيميلات المرتب</h2>' +
     '<button class="btn primary block" id="sMailNow">اقرا الإيميلات دلوقتي</button><div id="sMailOut" class="small" style="margin-top:8px">' + (msg ? esc(msg) : "") + '</div><p class="small muted">' + lastTxt + "</p>" +
@@ -359,12 +359,26 @@ function renderSettings(st, msg) {
     '<div class="btn-row"><button class="btn primary" id="sKeySave">احفظ وجرّب</button>' + (st.ai ? '<button class="btn danger" id="sKeyDel">امسح المفتاح</button>' : "") + '</div><div id="sKeyOut" class="small" style="margin-top:8px"></div>' +
     '<p class="small muted">المفتاح بيتحفظ في السكريبت بتاعك بس، ومش بيظهر لأي حد بعد الحفظ.</p></div>');
   $("#sMailNow").onclick = async () => {
-    const b = $("#sMailNow"); b.disabled = true; $("#sMailOut").textContent = "بقرا الإيميلات...";
-    let j; try { j = await api("/api/mail/check", { method: "POST", body: {} }); } catch { j = { ok: false }; }
-    if (!j.ok) { b.disabled = false; $("#sMailOut").textContent = j.error === "busy" ? "الشيت مشغول ثانية، جرب تاني" : "ما قدرتش أقرا الإيميلات دلوقتي"; return; }
+    const b = $("#sMailNow"), out = $("#sMailOut"); b.disabled = true; out.textContent = "بقرا الإيميلات...";
+    const tot = { messages: 0, added: 0, duplicates: 0, unparsed: 0 };
+    let j = { ok: false }, rounds = 0, busyTries = 0;
+    for (;;) {
+      try { j = await api("/api/mail/check", { method: "POST", body: {} }); } catch { j = { ok: false }; }
+      if (!j.ok && j.error === "busy" && busyTries < 3) { busyTries++; out.textContent = "الشيت مشغول ثانية... بحاول تاني"; await new Promise((r) => setTimeout(r, 4000)); continue; }
+      if (!j.ok) break;
+      rounds++; busyTries = 0; for (const k of Object.keys(tot)) tot[k] += j[k] || 0;
+      if (!j.more || rounds >= 30) break;
+      out.textContent = "بقرا الإيميلات... اتقرا " + tot.messages + " لحد دلوقتي" + (j.remaining ? "، فاضل حوالي " + j.remaining : "");
+    }
+    const sumTxt = tot.messages ? "اتقرا " + tot.messages + " إيميل: " + tot.added + " قسيمة جديدة مستنية مراجعتك، " + tot.duplicates + " مكررة، " + tot.unparsed + " مش متقرين (محتاجة مراجعة يدوي)." : "مفيش إيميلات مرتب جديدة.";
     let s2; try { s2 = await api("/api/mail/status"); } catch { s2 = st; }
-    const txt = j.messages ? "اتقرا " + j.messages + " إيميل: " + j.added + " قسيمة جديدة مستنية مراجعتك، " + j.duplicates + " مكررة، " + j.unparsed + " مش متقرين (محتاجة مراجعة يدوي)." : "مفيش إيميلات مرتب جديدة.";
-    renderSettings(s2.ok ? s2 : st, txt); if (j.added || j.unparsed) load();
+    if (!j.ok) {
+      b.disabled = false; const why = j.error === "busy" ? "الشيت مشغول ثانية، دوس تاني." : "ما قدرتش أكمل قراءة الإيميلات، دوس تاني.";
+      if (tot.messages) { renderSettings(s2.ok ? s2 : st, sumTxt + " " + why); if (tot.added || tot.unparsed) load(); } else out.textContent = why;
+      return;
+    }
+    const tail = j.quota ? " وصلت للحد اليومي لجيميناي، كمّل بكرة." : j.more ? " لسه فيه إيميلات، دوس تاني تكمل." : "";
+    renderSettings(s2.ok ? s2 : st, sumTxt + tail); if (tot.added || tot.unparsed) load();
   };
   const saveAuto = async () => {
     const enabled = $("#sAuto").checked, freq = $("#sFreq").value; $("#sAutoState").textContent = "بحفظ...";
